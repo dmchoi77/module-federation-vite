@@ -30,6 +30,7 @@ import type {
   RemoteEntryExports,
   RemoteInfo as RuntimeRemoteInfo,
 } from '@module-federation/runtime/types';
+import { FETCHED_URL } from './fetchedUrl';
 import {
   DEFAULT_SSR_FETCH_MAX_BYTES,
   DEFAULT_SSR_FETCH_TIMEOUT_MS,
@@ -156,10 +157,12 @@ async function getModuleRunnerModule(): Promise<{
           data: { name: string; data: unknown[] };
         }) => Promise<RunnerInvokeResult>;
       };
+      createImportMeta?: (modulePath: string) => object;
     },
     evaluator?: unknown
   ) => CachedModuleRunner;
   ESModulesEvaluator: new () => unknown;
+  createDefaultImportMeta?: (modulePath: string) => object;
 } | null> {
   const moduleRunnerId = ['vite', 'module-runner'].join('/');
   // Prefer Node's loader. When this plugin itself runs inside another Vite
@@ -318,7 +321,7 @@ async function getOrCreateRunner(
   const promise = (async () => {
     const viteRunner = await getModuleRunnerModule();
     if (!viteRunner) return null;
-    const { ModuleRunner, ESModulesEvaluator } = viteRunner;
+    const { ModuleRunner, ESModulesEvaluator, createDefaultImportMeta } = viteRunner;
     const runnerEndpoint = `${remoteOrigin}/__mf_runner__`;
     try {
       const runner = new ModuleRunner(
@@ -356,6 +359,12 @@ async function getOrCreateRunner(
               return result;
             },
           },
+          ...(createDefaultImportMeta && {
+            createImportMeta: (modulePath) => ({
+              ...createDefaultImportMeta(modulePath),
+              [FETCHED_URL]: remoteOrigin,
+            }),
+          }),
         },
         new ESModulesEvaluator()
       );
@@ -1352,7 +1361,10 @@ function transformSsrCode(
     const replacement = tempFileUrl ?? relativeUrl ?? resolvedShared;
     if (replacement) rewriter.overwrite(start, end, JSON.stringify(replacement));
   }
-  return neutralizeBrowserPreloadHelpers(rewriter.toString());
+  return neutralizeBrowserPreloadHelpers(rewriter.toString()).replaceAll(
+    `import.meta.${FETCHED_URL}`,
+    JSON.stringify(base)
+  );
 }
 
 // Imports get the ESM entry of exact keys too, while the require shim keeps

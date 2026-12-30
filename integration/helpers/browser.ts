@@ -42,7 +42,9 @@ export async function serveDirectory(root: string, { corsCss = true } = {}): Pro
           ? 'application/javascript'
           : filePath.endsWith('.css')
             ? 'text/css'
-            : 'application/octet-stream';
+            : filePath.endsWith('.svg')
+              ? 'image/svg+xml'
+              : 'application/octet-stream';
       response.writeHead(200, {
         ...(corsCss || !filePath.endsWith('.css') ? { 'access-control-allow-origin': '*' } : {}),
         'content-type': contentType,

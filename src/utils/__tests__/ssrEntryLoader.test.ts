@@ -2361,6 +2361,7 @@ describe('ssrEntryLoaderPlugin — Vite 8+ ModuleRunner dev-mode path', () => {
         ESModulesEvaluator: vi.fn(function (this: unknown) {
           return {};
         }),
+        createDefaultImportMeta: vi.fn(() => ({})),
       }));
       vi.doMock('path', () => ({
         default: {

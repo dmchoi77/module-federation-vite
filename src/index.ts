@@ -20,6 +20,7 @@ import pluginModuleParseEnd, {
 } from './plugins/pluginModuleParseEnd';
 import pluginProxyRemoteEntry from './plugins/pluginProxyRemoteEntry';
 import pluginProxyRemotes from './plugins/pluginProxyRemotes';
+import pluginRemoteAssetUrls from './plugins/pluginRemoteAssetUrls';
 import pluginSharePreloads from './plugins/pluginSharePreloads';
 import {
   excludeSharedSubDependencies,
@@ -1509,7 +1510,11 @@ function federation(mfUserOptions: ModuleFederationOptions): any[] {
     const container = isRemoteContainer(options)
       ? pluginHostProvidesAllSharedRemote(options)
       : pluginHostProvidesAllSharedHost(options);
-    return [container, ...loadPluginDts(withoutDynamicRemoteTypeHints(options))];
+    return [
+      container,
+      ...pluginRemoteAssetUrls(options),
+      ...loadPluginDts(withoutDynamicRemoteTypeHints(options)),
+    ];
   }
   applyExternalRuntimeExperiments(options);
 
@@ -2796,6 +2801,7 @@ function federation(mfUserOptions: ModuleFederationOptions): any[] {
           ]
         : [];
     })(),
+    ...pluginRemoteAssetUrls(options),
     ...pluginChunkImportMap(options),
   ] satisfies Array<
     Promise<VitePlugin[]> | (VitePlugin & { _options?: NormalizedModuleFederationOptions })

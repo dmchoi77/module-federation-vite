@@ -130,9 +130,6 @@ export default defineConfig({
       shared: ["vue"],
     }),
   ],
-  server: {
-    origin: "http://localhost:{Your port}"
-  },
   [...]
 });
 ```
@@ -168,6 +165,19 @@ shared: {
 },
 ```
 
+### Asset URLs
+
+In dev and in builds, the URLs of the assets that a remote imports point to the remote, also on the page of a host. This covers images, fonts and other files, `?url`, `import.meta.glob`, `url()` in CSS and `?inline` CSS, `.wasm?init`, and files of `public/` that are imported. On the remote's own page they stay paths such as `/assets/logo.svg`.
+
+Set `base` to the path that the remote is deployed under, for example `base: "/catalog/"`. When a non-root `base` is combined with `manifest`, also set `publicPath: "auto"`; otherwise the host looks for `remoteEntry.js` on its own origin.
+
+The plugin leaves the URLs as Vite writes them when a build has a relative or absolute `base` or `experimental.renderBuiltUrl`, and when `server.origin` is set in dev.
+
+These still resolve against the host:
+
+- Paths in strings, such as `<img src="/icon.svg">` in JSX, and `import.meta.env.BASE_URL`. Import the file instead.
+- `url()` in CSS that another plugin, such as `vite-plugin-css-injected-by-js`, puts into the JS of a build. Use an absolute `base`.
+
 ### CSS inside Shadow DOM
 
 A CSS file imported normally by an exposed module is appended to `document.head`, where it does not style elements inside a shadow root. To place it in a `ShadowRoot` instead, import it with Vite's `?url` suffix: Vite emits the processed, content-hashed stylesheet and returns its URL without injecting it anywhere.
@@ -183,7 +193,7 @@ export function mount(shadowRoot) {
 }
 ```
 
-Build the remote with `base: "./"` (or an absolute `base` such as `https://cdn.example.com/remote/`). With the default `base: "/"`, the URL is `/assets/...` and resolves against the host's origin. Use `?inline` instead to get the CSS as a string, for example for `adoptedStyleSheets`.
+Use `?inline` instead to get the CSS as a string, for example for `adoptedStyleSheets`.
 
 When the CSS comes from imports you don't control, such as a component library, set `cssInjection: "manual"` on the expose. Its CSS, including the CSS of its lazy chunks, is then not appended to `document.head` and is left out of `mf-manifest.json`. Instead, the final content-hashed URLs are set on `window["css__{name}__{exposeKey}"]` before the exposed module runs, the same contract as OriginJS `dontAppendStylesToHead`:
 
