@@ -146,7 +146,12 @@ export function generateRemoteEntrySSR(options: NormalizedModuleFederationOption
   }
 
   async function getExposesMap() {
-    exposesMapPromise ??= import(${JSON.stringify(virtualExposesSSRId)}).then((mod) => mod.default ?? mod);
+    exposesMapPromise ??= import(${JSON.stringify(virtualExposesSSRId)})
+      .then((mod) => mod.default ?? mod)
+      .catch((error) => {
+        exposesMapPromise = undefined;
+        throw error;
+      });
     return exposesMapPromise;
   }
 

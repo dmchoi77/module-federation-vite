@@ -405,6 +405,8 @@ The `"vm"` strategy requires Node.js to run with `--experimental-vm-modules`. Wh
 
 `"vm"` evaluates each remote build in its own `vm.Context`, which gets the host's Node and federation globals but not other `__`-prefixed host globals. Builtins such as `Array` come from that context, so `instanceof` checks between host and remote values can fail.
 
+In Vite 8 development, the server renders edits of a remote on the next request, with or without `dev.remoteHmr`. The host and the remote both need a version of this plugin that supports it, and the remote cannot use `experimental.bundledDev`.
+
 `ssrEntryLoader` also accepts network and cache options:
 
 ```ts

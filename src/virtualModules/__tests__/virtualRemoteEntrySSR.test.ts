@@ -15,6 +15,7 @@ import { MODULE_CACHE_SHARE_SCOPE_KEY } from '../virtualRuntimeInitStatus';
 
 type SsrEntry = {
   init: (shared?: Record<string, unknown>, initScope?: unknown[]) => Promise<unknown>;
+  get: (moduleName: string) => Promise<() => unknown>;
 };
 
 function singleton(name: string) {
@@ -230,6 +231,17 @@ describe('virtualRemoteEntrySSR', () => {
 
     await expect(entry.init({}, [])).resolves.toBeDefined();
     expect(initializeSharing).toHaveBeenCalledTimes(2);
+  });
+
+  it('loads the exposes again after they failed to load', async () => {
+    const dynamicImport = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('fetch failed'))
+      .mockResolvedValue({ default: { './Widget': async () => 'widget' } });
+    const entry = createEntry(createRuntime(), {}, dynamicImport);
+
+    await expect(entry.get('./Widget')).rejects.toThrow('fetch failed');
+    expect((await entry.get('./Widget'))()).toBe('widget');
   });
 
   it('reuses its registered runtime instance when the entry is evaluated again', async () => {

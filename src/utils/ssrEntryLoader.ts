@@ -133,6 +133,9 @@ const loaderState = getLoaderState();
 type CachedModuleRunner = {
   import: (id: string) => Promise<unknown>;
   clearCache?: () => void;
+  evaluatedModules?: {
+    getModuleByUrl: (url: string) => { meta?: { mfVersion?: string } } | undefined;
+  };
 };
 
 const runnerCache = loaderState.runnerCache;
@@ -306,6 +309,28 @@ async function resolveSharedExternal(
   return { externalize: pathToFileURL(resolved).href, type: 'module' };
 }
 
+/**
+ * Vite's runner keeps a module while the server says that its code is current. After another host has
+ * fetched an edited module, that is true for the server, but not for this runner. The version in the
+ * response tells them apart; remotes with an older version of this plugin send none.
+ *
+ * Returns `false` if the runner has to fetch the code.
+ */
+function checkModuleVersion(
+  { evaluatedModules }: CachedModuleRunner,
+  requestedUrl: unknown,
+  response: unknown
+): boolean {
+  if (!isPlainObject(response) || !response.version || !isPlainObject(response.result)) return true;
+  const { result, version } = response;
+  const url = String(result.cache ? requestedUrl : result.url);
+  const isCurrent = evaluatedModules?.getModuleByUrl(url)?.meta?.mfVersion === version;
+  if (result.cache) return isCurrent;
+  // The runner keeps the result as the `meta` of the module.
+  Object.assign(result, { mfVersion: version, invalidate: result.invalidate || !isCurrent });
+  return true;
+}
+
 async function getOrCreateRunner(
   remoteOrigin: string,
   resolvedShared: Record<string, string>,
@@ -321,7 +346,7 @@ async function getOrCreateRunner(
     const { ModuleRunner, ESModulesEvaluator } = viteRunner;
     const runnerEndpoint = `${remoteOrigin}/__mf_runner__`;
     try {
-      const runner = new ModuleRunner(
+      const runner: CachedModuleRunner = new ModuleRunner(
         {
           // HMR requires a persistent connection (WebSocket); our HTTP transport
           // is request/response only so HMR must be disabled.
@@ -339,6 +364,16 @@ async function getOrCreateRunner(
               );
               const text = await readResponseTextBounded(res, fetchMaxBytes, runnerEndpoint);
               const data = JSON.parse(text);
+              const [url, importer, options] = payload.data.data;
+              if (!checkModuleVersion(runner, url, data)) {
+                return this.invoke({
+                  ...payload,
+                  data: {
+                    ...payload.data,
+                    data: [url, importer, { ...(options as object), cached: false }],
+                  },
+                });
+              }
               const result = parseRunnerInvokeResult(data);
               // Remote-local dependencies keep the remote's resolution, which
               // preserves remote-owned React islands. Packages the remote shares
@@ -1641,6 +1676,42 @@ function unwrapCommonJsContainer(
   return hasCommonJsContainerMethods(named) ? named : container;
 }
 
+/**
+ * The runtime keeps the first container of a remote. The dev server can restart with other exposes or
+ * shared packages, so this one uses the current entry.
+ */
+function createDevContainer(
+  initial: RemoteContainer,
+  importEntry: () => Promise<unknown>
+): RemoteContainer {
+  let container = initial;
+  const shareScopes = new Set<Parameters<RemoteContainer['init']>[0]>();
+  const factories = new Map<string, unknown>();
+  const init: RemoteContainer['init'] = (shareScope, ...args) => {
+    shareScopes.add(shareScope);
+    return container.init(shareScope, ...args);
+  };
+  const get = async (expose: string) => {
+    let current: RemoteContainer;
+    try {
+      current = (await importEntry()) as RemoteContainer;
+    } catch (error) {
+      // An edit of the host gets the expose again, also while the remote is not running.
+      if (factories.has(expose)) return factories.get(expose);
+      throw error;
+    }
+    if (current !== container) {
+      for (const shareScope of shareScopes) await current.init(shareScope, []);
+      container = current;
+    }
+    const factory = await container.get(expose);
+    factories.set(expose, factory);
+    return factory;
+  };
+  // The runtime waits for `get`, although its type is synchronous.
+  return { ...initial, init, get: get as unknown as RemoteContainer['get'] };
+}
+
 async function loadSSRRemoteEntry(
   ssrEntry: SsrEntryCandidate,
   options: ResolvedLoaderOptions,
@@ -1687,9 +1758,10 @@ async function loadSSRRemoteEntry(
         if (process.env.NODE_ENV !== 'production') return null;
       } else {
         try {
-          const mod = await runner.import(urlObj.pathname);
+          const importEntry = () => runner.import(urlObj.pathname);
+          const mod = await importEntry();
           if (mod && typeof mod === 'object' && 'init' in mod) {
-            return mod as RemoteContainer;
+            return createDevContainer(mod as RemoteContainer, importEntry);
           }
           if (process.env.NODE_ENV !== 'production') return null;
         } catch (error) {

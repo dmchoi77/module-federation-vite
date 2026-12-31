@@ -40,6 +40,7 @@ import type {
   ViteConfig,
   VitePlugin,
 } from '../utils/viteTypes';
+import { getSsrModuleVersion } from './pluginSsrRemoteUpdates';
 
 const MAX_RUNNER_BODY_BYTES = 1024 * 1024;
 const MAX_RUNNER_START_OFFSET = 1024 * 1024;
@@ -655,7 +656,11 @@ export function pluginSSRRemoteEntry(options: NormalizedModuleFederationOptions)
                 typeof fetchedId === 'string' &&
                 !!findSharedKey(decodeViteId(fetchedId).replace(/^\0+/, ''), options.shared);
               res.setHeader('Content-Type', 'application/json');
-              res.end(JSON.stringify(shared ? { ...result, shared } : result));
+              const version =
+                'result' in result && typeof fetchedId === 'string'
+                  ? await getSsrModuleVersion(runnerEnv, decodeViteId(fetchedId), result.result)
+                  : undefined;
+              res.end(JSON.stringify(shared || version ? { ...result, shared, version } : result));
             } catch (e) {
               res.setHeader('Content-Type', 'application/json');
               res.end(

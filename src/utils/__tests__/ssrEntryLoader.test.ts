@@ -1906,7 +1906,8 @@ async function freshLoaderWithRunner(
 
 describe('ssrEntryLoaderPlugin — Vite 8+ ModuleRunner dev-mode path', () => {
   it('uses ModuleRunner when URL contains /__mf_ssr__/ and vite/module-runner is available', async () => {
-    const mockMod = { init: vi.fn(), get: vi.fn() };
+    const expose = vi.fn();
+    const mockMod = { init: vi.fn(), get: vi.fn().mockResolvedValue(expose) };
     const mockImport = vi.fn().mockResolvedValue(mockMod);
 
     const { factory } = await freshLoaderWithRunner(() => ({ import: mockImport }));
@@ -1932,7 +1933,12 @@ describe('ssrEntryLoaderPlugin — Vite 8+ ModuleRunner dev-mode path', () => {
     });
 
     expect(mockImport).toHaveBeenCalledWith('/__mf_ssr__/remoteEntry.ssr.js');
-    expect(result).toBe(mockMod);
+    expect(await result!.get('./App')).toBe(expose);
+
+    // The dev server stops.
+    mockImport.mockRejectedValue(new Error('fetch failed'));
+    expect(await result!.get('./App')).toBe(expose);
+    await expect(result!.get('./Other')).rejects.toThrow('fetch failed');
   });
 
   it('clears the matching ModuleRunner cache on explicit revalidation', async () => {

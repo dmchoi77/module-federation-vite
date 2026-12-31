@@ -440,6 +440,9 @@ export function generateRemotes(
     isLoadedFirst && remoteRegistration
       ? `runtime.registerRemotes([${JSON.stringify(remoteRegistration)}]);`
       : '';
+  // The dev server evaluates a wrapper again because its remote changed. The module cache still has
+  // what the remote exposed before, or the load of it.
+  const isDevServer = command === 'serve' && consumer === 'server';
   const hostAutoInitPath = getHostAutoInitPath(options);
   const browserHostInitCode = `import(${JSON.stringify(hostAutoInitPath)})
         .then((mod) => mod.hostInitPromise)
@@ -470,7 +473,7 @@ export function generateRemotes(
   const startRemoteLoadCode = `
       const remoteCacheKey = ${JSON.stringify(remoteCacheKey)};
       const pendingKey = "__mf_pending__" + remoteCacheKey;
-      if (!__mfModuleCache.remote[pendingKey]) {
+      if (${isDevServer ? 'true' : '!__mfModuleCache.remote[pendingKey]'}) {
         const pending = ${remoteLoadRuntimePromise}
           .then((runtime) => {
             ${registerRemoteCode}
@@ -522,6 +525,9 @@ export function generateRemotes(
   const includeProxyHelper = consumer !== 'server';
 
   const deferredProxyCode = getDeferredProxyHelper(remoteCacheKey);
+  const cachedModule = isDevServer
+    ? 'undefined'
+    : `__mfModuleCache.remote[${JSON.stringify(remoteCacheKey)}]`;
 
   return `
     ${importLine}
@@ -529,7 +535,7 @@ export function generateRemotes(
     ${includeProxyHelper ? deferredProxyCode : ''}
     ${getRemoteModuleRuntimeHelpers()}
     let __mfRemotePending;
-    let exportModule = __mfModuleCache.remote[${JSON.stringify(remoteCacheKey)}]
+    let exportModule = ${cachedModule}
     if (exportModule === undefined) {
       ${initExportModule}
     }

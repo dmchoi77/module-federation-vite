@@ -15,7 +15,9 @@
  * The directory is deleted when the test finishes, and the package detection cwd, which the plugin
  * changes on every build, is restored. Set KEEP_FIXTURES=1 to keep the directory for debugging.
  */
+import { once } from 'node:events';
 import { cp, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { createServer, type AddressInfo } from 'node:net';
 import path from 'node:path';
 import { onTestFinished } from 'vitest';
 import { getPackageDetectionCwd, setPackageDetectionCwd } from '../../src/utils/packageUtils';
@@ -112,4 +114,14 @@ export async function createWorkspace() {
       return root;
     },
   };
+}
+
+/** For what Vite only knows from the config, such as the address of the HMR socket. */
+export async function getFreePort() {
+  const server = createServer().listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const { port } = server.address() as AddressInfo;
+  server.close();
+  await once(server, 'close');
+  return port;
 }

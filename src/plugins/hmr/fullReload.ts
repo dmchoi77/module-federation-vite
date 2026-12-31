@@ -10,6 +10,7 @@ import type {
 } from '../../utils/normalizeModuleFederationOptions';
 import { getBasePathname } from '../../utils/pathNormalization';
 import { shouldIgnoreFile } from '../pluginDevRemoteHmr';
+import { refreshSsrRemote } from '../pluginSsrRemoteUpdates';
 import type { DevServer } from '../../utils/viteTypes';
 
 const REMOTE_HMR_ENDPOINT = '__mf_hmr';
@@ -243,6 +244,7 @@ export function setupHostFullReloadRelay(
       ws.onmessage = (rawEvent: { data: unknown }) => {
         const message = parseRemoteHmrMessage(rawEvent.data);
         if (!message || message.event !== REMOTE_HMR_EVENT) return;
+        refreshSsrRemote(server, remoteName);
         server.ws.send({ type: 'full-reload' });
       };
       let opened = false;

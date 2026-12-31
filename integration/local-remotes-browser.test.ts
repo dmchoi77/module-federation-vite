@@ -1,10 +1,8 @@
-import { once } from 'node:events';
-import { createServer as createNetServer, type AddressInfo } from 'node:net';
 import { version as viteVersion } from 'vite';
 import { describe, expect, it } from 'vitest';
 import { createFederationTest } from './helpers/federation';
 import { counter, MOUNT, nodeModules, react } from './helpers/react';
-import { pkg } from './helpers/workspace';
+import { getFreePort, pkg } from './helpers/workspace';
 
 /** Renders the `value` export of each expose into an element with the id of its remote. */
 const valueHost = (...exposes: string[]) => ({
@@ -23,14 +21,6 @@ const valueHost = (...exposes: string[]) => ({
 const configured = (name: string, entry = `http://127.0.0.1:9/${name}/remoteEntry.js`) => ({
   [name]: { name, type: 'module', entry },
 });
-async function getFreePort() {
-  const server = createNetServer().listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  const { port } = server.address() as AddressInfo;
-  server.close();
-  await once(server, 'close');
-  return port;
-}
 const share = (version: string) =>
   pkg(
     'share-lib',
